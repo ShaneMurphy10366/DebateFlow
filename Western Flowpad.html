@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Western Flowpad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Inter+Tight:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for two debaters mid-round: quiet chrome, loud content
+   IDEA a flow sheet on an endless legal pad: columns appear only where you write, pens by impact
+   PICTURE the live flow itself: cards, curved answer lines, impact pen colours
+   COLOUR white sheet with faint dots, ink #15171c, highlighter cyan #00c4de for selection (your card format), eight impact pens
+   TYPE Inter Tight for chrome, IBM Plex Sans Condensed for flow text (dense like handwriting in a cell)
+   LAYOUT thin top bar, sheet fills the screen, inspector docked right on laptops and as a bottom sheet on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--dot:light-dark(#d9dce2,#2a2e35);--ink:light-dark(#15171c,#e8eaee);--mute:light-dark(#646b77,#9aa1ad);--line:light-dark(#d6d9df,#343941);--us:light-dark(#ffffff,#1b1e23);--them:light-dark(#eef0f3,#262a31);--panel:light-dark(#fbfbfc,#17191d);--hl:#00c4de;--hlsoft:light-dark(#c8f5fb,#0d4750)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 "Inter Tight",system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap;z-index:5}
+.brand{font-weight:700;font-size:17px;letter-spacing:-.02em;margin-right:4px;white-space:nowrap}
+.brand b{background:var(--hl);color:#06232a;padding:0 5px;border-radius:3px}
+.top select,.top input{height:36px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:0 8px;font-size:15px}
+#fname{width:min(260px,40vw);font-weight:600}
+.btn{height:36px;min-width:36px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:0 10px;cursor:pointer;white-space:nowrap;font-weight:600;font-size:14px}
+.btn:hover{border-color:var(--mute)}.btn:focus-visible,.top select:focus-visible,.top input:focus-visible{outline:2px solid var(--hl);outline-offset:1px}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grow{flex:1}
+.sync{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.sync i{width:8px;height:8px;border-radius:50%;background:#aab;display:inline-block}
+.sync.ok i{background:#16a34a}.sync.busy i{background:#c99700}.sync.err i{background:#d7263d}
+.zoom{display:flex;gap:4px;align-items:center}
+#zlab{min-width:48px;text-align:center;font-size:13px;color:var(--mute)}
+.menu{position:absolute;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.14);min-width:240px}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:6px;cursor:pointer}
+.menu button:hover{background:var(--hlsoft)}
+.menu small{display:block;color:var(--mute);font-size:13px}
+@media(max-width:700px){.brand{display:none}#zlab,#bzo,#bzi{display:none}.sync span{display:none}#fname{order:9;flex:1 1 100%;width:auto}.top select{max-width:46vw}}
+</style>
+<header class="top">
+  <div class="brand">Western <b>Flow</b></div>
+  <select id="fsel" aria-label="Choose a flow"></select>
+  <input id="fname" aria-label="Flow name" placeholder="Name this flow">
+  <button class="btn" id="bnew" type="button">New flow</button>
+  <div class="grow"></div>
+  <div class="sync" id="sync"><i></i><span>Connecting…</span></div>
+  <button class="btn" id="bundo" type="button" title="Undo (Ctrl+Z)">Undo</button>
+  <div class="zoom"><button class="btn" id="bzo" type="button" aria-label="Zoom out">−</button><span id="zlab">100%</span><button class="btn" id="bzi" type="button" aria-label="Zoom in">+</button><button class="btn" id="bfit" type="button">Fit</button></div>
+</header>
+
+<style>
+.main{flex:1;display:flex;position:relative;overflow:hidden}
+.sheet{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:default;background-color:var(--bg);background-image:radial-gradient(var(--dot) 1.1px,transparent 1.3px)}
+.sheet.pan{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+svg.links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+svg.links path{fill:none;stroke-linecap:round}
+svg.links path.hit{stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
+.card{position:absolute;border:1.5px solid var(--line);border-radius:8px;background:var(--us);padding:7px 9px 8px;font:15px/1.32 "IBM Plex Sans Condensed",system-ui,sans-serif;cursor:grab;user-select:none;-webkit-user-select:none;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.card.them{background:var(--them)}
+.card.sel{outline:3px solid var(--hl);outline-offset:1px}
+.card.lab{background:none;border:0;box-shadow:none;font:700 24px/1.1 "Inter Tight",sans-serif;letter-spacing:-.02em;padding:2px 4px}
+.card .tx{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.3em}
+.card .tx:empty::before{content:"Type here";color:var(--mute)}
+.card textarea{display:block;width:100%;border:0;outline:0;background:none;resize:none;padding:0;margin:0;font:inherit;line-height:inherit;overflow:hidden;cursor:text}
+.card .hd{display:flex;flex-wrap:wrap;gap:4px;margin:-1px 0 4px;align-items:center}
+.chip{font:600 12px/1 "Inter Tight",sans-serif;padding:3px 6px 3px 5px;border-radius:99px;display:inline-flex;gap:4px;align-items:center;white-space:nowrap;background:light-dark(#fff,#111);border:1px solid var(--line)}
+.chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.flag{font:600 12px/1 "Inter Tight",sans-serif;padding:3px 6px;border-radius:4px;color:#fff;white-space:nowrap}
+.f-drop{background:#d7263d}.f-ext{background:#16a34a}.f-turn{background:#7c3aed}.f-conc{background:#64748b}.f-weigh{background:#c99700}
+.card .dt{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);font-size:13.5px;color:var(--mute);white-space:pre-wrap;overflow-wrap:anywhere;max-height:5.6em;overflow:hidden}
+.card .knob{position:absolute;right:-9px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--bg);border:2px solid var(--hl);cursor:crosshair;opacity:0;transition:opacity .12s}
+.card:hover .knob,.card.sel .knob{opacity:1}
+.card.lab .knob{display:none}
+.empty{position:absolute;inset:0;display:none;place-items:center;pointer-events:none}
+.empty.on{display:grid}
+.empty div{pointer-events:auto;text-align:center;max-width:420px;padding:20px}
+.empty h2{font-size:28px;line-height:1.05;letter-spacing:-.02em;margin:0 0 8px}
+.empty p{color:var(--mute);margin:0 0 14px}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;z-index:30}
+.toast.on{opacity:1}
+.keys{position:absolute;left:12px;bottom:12px;font-size:13px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;pointer-events:none}
+.keys kbd{font:600 12px "Inter Tight",sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg);color:var(--ink)}
+@media(max-width:700px){.keys{display:none}}
+</style>
+
+<style>
+.insp{width:300px;border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:14px 14px 24px;display:flex;flex-direction:column;gap:14px}
+.insp h3{font-size:16px;margin:0;letter-spacing:-.01em}
+.insp .sub{font-size:13px;color:var(--mute);margin-top:2px}
+.lbl{font-size:13px;color:var(--mute);margin-bottom:6px;font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--bg);height:36px;cursor:pointer;font-weight:600;font-size:14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.sw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sw button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:6px 7px;cursor:pointer;font-size:13px;text-align:left;min-height:36px}
+.sw button i{width:12px;height:12px;border-radius:50%;flex:none}
+.sw button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.flags{display:flex;flex-wrap:wrap;gap:6px}
+.flags button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 11px;cursor:pointer;font-weight:600;font-size:13px}
+.flags button.on{color:#fff;border-color:transparent}
+.insp textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px;font:15px/1.4 "IBM Plex Sans Condensed",sans-serif;resize:vertical}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.acts .btn{width:100%}
+.legend{display:grid;gap:6px}
+.legend label{display:flex;align-items:center;gap:8px}
+.legend i{width:14px;height:14px;border-radius:50%;flex:none}
+.legend input{flex:1;height:34px;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:0 8px;font-size:15px}
+.help{font-size:13.5px;color:var(--mute);line-height:1.5;margin:0;padding-left:18px}
+.help b{color:var(--ink)}
+.speech{font-size:13.5px;background:var(--hlsoft);border-radius:8px;padding:8px 10px}
+@media(max-width:700px){.insp{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:46%;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.12);z-index:10;transform:translateY(calc(100% - 44px));transition:transform .2s}.insp.open{transform:none}}
+.grab{display:none}
+@media(max-width:700px){.grab{display:block;height:5px;width:44px;border-radius:3px;background:var(--line);margin:-6px auto 2px;flex:none}}
+</style>
+<div class="main">
+  <div class="sheet" id="sheet">
+    <div class="world" id="world"><svg class="links" id="links"></svg></div>
+    <div class="empty" id="empty"><div><h2>Start this flow</h2><p>Double-click anywhere on the sheet to add a card, or drop your case in as a preflow along the top.</p><button class="btn pri" type="button" data-tpl="NEG">Our NEG case</button> <button class="btn" type="button" data-tpl="AFF">Our AFF case</button></div></div>
+    <div class="keys"><kbd>Tab</kbd> answer it &nbsp; <kbd>Enter</kbd> next card below &nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> new line &nbsp; drag the cyan dot to draw a line</div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <aside class="insp" id="insp" aria-label="Card details"></aside>
+</div>
+
+<script>
+{
+const IMPACT = ["#d7263d","#2563eb","#16a34a","#ea7317","#7c3aed","#0d9488","#c99700","#64748b"];
+const LEGEND0 = ["Nuclear war","Proliferation","Bioweapons","Escalation / hypersonics","Democracy","Victims / humanitarian","Weighing","Framework"];
+const FLAGS = [["drop","Dropped"],["ext","Extend"],["turn","Turn"],["conc","Conceded"],["weigh","Weigh"]];
+const LINKS = {ans:["Answers","var(--mute)",""],turn:["Turns it","#7c3aed","7 5"],ext:["Extends","#16a34a",""],weigh:["Weighs against","#c99700","2 5"]};
+const RATE = 932/(4+23/60);
+const $ = (s) => document.querySelector(s);
+const sheet=$("#sheet"), world=$("#world"), svg=$("#links"), insp=$("#insp");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+function merge(t, p){ for (const k in p){ if (isObj(p[k]) && isObj(t[k])) merge(t[k], p[k]); else t[k] = isObj(p[k]) ? JSON.parse(JSON.stringify(p[k])) : p[k]; } return t; }
+const clone = (o) => JSON.parse(JSON.stringify(o ?? null));
+
+/* ---------- state ---------- */
+let docs = {};            // fid -> flow doc (optimistic view)
+let server = {};          // fid -> last server body
+let pending = {}, inflight = {};
+let fid = null, sel = new Set(), selLink = null, editing = null;
+let cam = {x:80, y:60, z:1};
+let db = null, mode = "wait", readOnly = false;
+const undo = [];
+const LSKEY = "westernflow.v1";
+let lastFid = null; try { lastFid = localStorage.getItem(LSKEY + ".last"); } catch(e){}
+
+function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); clearTimeout(toast.h); toast.h=setTimeout(()=>el.classList.remove("on"),2600); }
+function setSync(cls, t){ const s=$("#sync"); s.className="sync "+cls; s.querySelector("span").textContent=t; }
+const flow = () => docs[fid];
+const nodes = () => (flow()?.nodes) || {};
+const linksOf = () => (flow()?.links) || {};
+const live = (o) => Object.entries(o).filter(([,v]) => v);
+
+/* ---------- storage ---------- */
+function rebuild(id){
+  const d = clone(server[id]) || {};
+  if (inflight[id]) merge(d, inflight[id]);
+  if (pending[id]) merge(d, pending[id]);
+  docs[id] = d;
+}
+function saveLocal(){ try { localStorage.setItem(LSKEY, JSON.stringify(docs)); } catch(e){} }
+function patch(id, p, now){
+  if (readOnly){ toast("You can view this flow but not edit it."); return; }
+  pending[id] = merge(pending[id] || {}, p);
+  merge(docs[id] = docs[id] || {}, p);
+  docs[id].updated = Date.now(); pending[id].updated = docs[id].updated;
+  if (mode === "local"){ server[id] = clone(docs[id]); delete pending[id]; saveLocal(); render(); return; }
+  render();
+  clearTimeout(patch.t); patch.t = setTimeout(() => flush(id), now ? 0 : 350);
+}
+async function flush(id){
+  if (!db || inflight[id] || !pending[id]) { if (mode==="wait" && pending[id]) setSync("busy","Waiting to save…"); return; }
+  const p = inflight[id] = pending[id]; delete pending[id];
+  setSync("busy","Saving…");
+  const ref = db.doc("flows/" + id);
+  const go = () => server[id] ? ref.update(p) : ref.set(clone(docs[id]));
+  try { await go(); }
+  catch(e){
+    if (e && e.code === "unavailable"){ await new Promise(r=>setTimeout(r,400+Math.random()*600)); try { await go(); } catch(e2){ fail(e2); } }
+    else fail(e);
+  }
+  delete inflight[id];
+  if (!server[id]) server[id] = clone(docs[id]);
+  if (pending[id]) flush(id); else setSync("ok","Saved · live for your partner");
+}
+function fail(e){
+  if (e && e.code === "invalid_argument"){ readOnly = true; setSync("err","View only"); toast("You can view but not edit. Ask the owner to share it with you as a Contributor."); }
+  else if (e && e.code === "quota_exceeded"){ setSync("err","Storage full"); toast("Storage is full: delete an old flow, then try again."); }
+  else setSync("err","Not saved · will retry on next edit");
+}
+function startLocal(){
+  mode = "local"; setSync("", "Saved on this device only");
+  try { server = JSON.parse(localStorage.getItem(LSKEY) || "{}") || {}; } catch(e){ server = {}; }
+  for (const id in pending) merge(server[id] = server[id] || {}, pending[id]);
+  pending = {}; for (const id in server) rebuild(id); saveLocal(); afterLoad();
+}
+function afterLoad(){
+  const ids = Object.keys(docs).filter(id => docs[id] && !docs[id].gone);
+  if (!fid || !docs[fid] || docs[fid].gone) fid = ids.includes(lastFid) ? lastFid : ids.sort((a,b)=>(docs[b].updated||0)-(docs[a].updated||0))[0] || null;
+  if (!fid) newFlow("Round 1", null, true);
+  renderFlowList(); render(); fit();
+}
+(async () => {
+  const timer = setTimeout(() => { if (mode === "wait") setSync("busy","Still connecting…"); }, 10000);
+  let d = null; try { d = await window.claude?.use?.("db"); } catch(e){}
+  clearTimeout(timer);
+  if (!d){ startLocal(); return; }
+  db = d; let first = true;
+  const slow = setTimeout(() => { if (first) setSync("busy","Can't reach saved flows yet"); }, 10000);
+  db.collection("flows").onSnapshot((snap) => {
+    for (const ch of snap.docChanges()){
+      const id = ch.doc.id;
+      if (ch.type === "removed"){ delete server[id]; delete docs[id]; continue; }
+      server[id] = clone(ch.doc.data());
+      if (editing && id === fid) { const keep = editing.ta.value; rebuild(id); if (docs[id].nodes?.[editing.id]) docs[id].nodes[editing.id].t = keep; }
+      else rebuild(id);
+    }
+    if (first && !snap.metadata.fromCache){ first = false; clearTimeout(slow); mode = "db"; setSync("ok","Saved · live for your partner"); for (const id in pending) flush(id); afterLoad(); }
+    else if (!first){ renderFlowList(); render(); }
+  }, (e) => { clearTimeout(slow); if (mode !== "db") startLocal(); else setSync("err","Lost connection · reload to reconnect"); });
+})();
+
+/* ---------- flows ---------- */
+function newFlow(name, side, quiet){
+  const id = uid();
+  docs[id] = {name, side: side || "", legend: LEGEND0.slice(), nodes:{}, links:{}, created: Date.now(), updated: Date.now()};
+  pending[id] = clone(docs[id]); fid = id; rememberFlow();
+  if (mode === "local"){ server[id] = clone(docs[id]); delete pending[id]; saveLocal(); }
+  else if (db) flush(id);
+  if (side) placeTemplate(side);
+  renderFlowList(); render(); if (!quiet) fit();
+}
+function rememberFlow(){ try { localStorage.setItem(LSKEY + ".last", fid); } catch(e){} }
+function renderFlowList(){
+  const ids = Object.keys(docs).filter(id => docs[id] && !docs[id].gone).sort((a,b)=>(docs[b].created||0)-(docs[a].created||0));
+  $("#fsel").innerHTML = ids.map(id => `<option value="${esc(id)}"${id===fid?" selected":""}>${esc(docs[id].name || "Untitled flow")}</option>`).join("");
+  if (document.activeElement !== $("#fname")) $("#fname").value = flow()?.name || "";
+}
+const TPL = {
+  NEG: {us:[["C1A: The umbrella protects American allies.",1],["C1B: Ratifying ends the umbrella's protection.",1],["C1C: Proliferation cascade.",0],["C2A: Ratifying swaps nukes for hypersonics.",3],["C2B: Hypersonics reduce response windows.",3],["C3A: Russia's bioweapons are unchecked.",2],["C3B: Nuclear weapons can keep them in check.",2]], them:"AFF"},
+  AFF: {us:[["C1: Proliferation cascade. Ratifying locks the door.",1],["C2A: Governments are ignoring their voters.",4],["C2B: The far right fills the gap.",4],["C3: The unpaid debt. Ratifying sends the bill.",5]], them:"NEG"},
+};
+function placeTemplate(side){
+  const t = TPL[side], add = {}; let y = 0;
+  add[uid()] = {x:0,y:y,w:300,t:"Our case · " + side,s:"lab",c:-1};
+  y += 50;
+  for (const [txt,c] of t.us){ add[uid()] = {x:0,y,w:230,t:txt,s:"us",c,d:"",f:{}}; y += 100; }
+  y += 40; add[uid()] = {x:0,y,w:300,t:"Their case · " + t.them,s:"lab",c:-1}; y += 50;
+  for (const n of [1,2,3]){ add[uid()] = {x:0,y,w:230,t:"Their C" + n + ": ",s:"them",c:-1,d:"",f:{}}; y += 70; }
+  const before = {}; for (const k in add) before[k] = null;
+  undo.push({fid, nodes:before, links:{}});
+  patch(fid, {nodes:add, side}, true);
+}
+$("#fsel").addEventListener("change", (e) => { stopEdit(); fid = e.target.value; sel.clear(); selLink=null; rememberFlow(); renderFlowList(); render(); fit(); });
+$("#fname").addEventListener("input", (e) => { if (fid) patch(fid, {name: e.target.value}); });
+$("#fname").addEventListener("change", () => renderFlowList());
+$("#bnew").addEventListener("click", (e) => {
+  closeMenu();
+  const m = document.createElement("div"); m.className = "menu"; m.id = "menu";
+  m.innerHTML = `<button data-n="NEG">NEG round<small>Our NEG case on top, their AFF case below</small></button><button data-n="AFF">AFF round<small>Our AFF case on top, their NEG case below</small></button><button data-n="">Blank sheet<small>Nothing on it yet</small></button><button data-n="del">Delete this flow<small>Removes it for both of you</small></button>`;
+  const r = e.currentTarget.getBoundingClientRect(); m.style.left = Math.min(r.left, innerWidth - 260) + "px"; m.style.top = r.bottom + 6 + "px";
+  document.body.appendChild(m);
+  m.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return; const n = b.dataset.n; closeMenu();
+    if (n === "del"){ askDelete(); return; }
+    const count = Object.keys(docs).filter(id=>!docs[id]?.gone).length + 1;
+    newFlow(n ? `Round ${count} · ${n}` : `Flow ${count}`, n || null);
+    $("#fname").focus(); $("#fname").select();
+  });
+});
+function closeMenu(){ $("#menu")?.remove(); }
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#menu,#bnew")) closeMenu(); });
+function askDelete(){
+  insp.classList.add("open");
+  insp.innerHTML = `<div><h3>Delete “${esc(flow()?.name || "this flow")}”?</h3><div class="sub">It disappears for your partner too. This can't be undone.</div></div><div class="acts"><button class="btn pri" id="ydel" type="button">Delete flow</button><button class="btn" id="ndel" type="button">Keep it</button></div>`;
+  $("#ndel").onclick = () => renderInsp();
+  $("#ydel").onclick = async () => {
+    const id = fid; docs[id].gone = true;
+    if (mode === "db"){ try { await db.doc("flows/" + id).delete(); } catch(e){ fail(e); } }
+    delete docs[id]; delete server[id]; delete pending[id]; if (mode==="local") saveLocal();
+    fid = null; afterLoad(); toast("Flow deleted");
+  };
+}
+
+/* ---------- camera ---------- */
+function applyCam(){ world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.z})`; $("#zlab").textContent = Math.round(cam.z*100) + "%"; }
+function toWorld(cx, cy){ const r = sheet.getBoundingClientRect(); return {x:(cx - r.left - cam.x)/cam.z, y:(cy - r.top - cam.y)/cam.z}; }
+function zoomAt(z, cx, cy){
+  z = Math.min(2.5, Math.max(.25, z)); const r = sheet.getBoundingClientRect();
+  const px = cx ?? r.left + r.width/2, py = cy ?? r.top + r.height/2, w = toWorld(px, py);
+  cam.z = z; cam.x = px - r.left - w.x*z; cam.y = py - r.top - w.y*z; applyCam();
+}
+function fit(){
+  const ns = live(nodes()); const r = sheet.getBoundingClientRect();
+  if (!ns.length){ cam = {x:80,y:60,z:1}; applyCam(); return; }
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for (const [id,n] of ns){ const el = els.get(id); const h = el ? el.offsetHeight : 60; x0=Math.min(x0,n.x); y0=Math.min(y0,n.y); x1=Math.max(x1,n.x+(n.w||230)); y1=Math.max(y1,n.y+h); }
+  const pad = 40, z = Math.min(1.2, Math.max(.6, Math.min((r.width-2*pad)/(x1-x0), (r.height-2*pad-(innerWidth<=700?44:0))/(y1-y0))));
+  cam = {z, x: pad - x0*z + Math.max(0,(r.width-2*pad-(x1-x0)*z)/2), y: pad - y0*z}; applyCam();
+}
+$("#bzi").onclick = () => zoomAt(cam.z*1.2); $("#bzo").onclick = () => zoomAt(cam.z/1.2); $("#bfit").onclick = fit;
+sheet.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) zoomAt(cam.z * Math.exp(-e.deltaY*0.01), e.clientX, e.clientY);
+  else { cam.x -= e.deltaX; cam.y -= e.deltaY; applyCam(); }
+}, {passive:false});
+
+/* ---------- rendering ---------- */
+const els = new Map();
+function cardHTML(n){
+  const lg = flow()?.legend || LEGEND0, f = n.f || {};
+  const chips = (n.c >= 0 ? `<span class="chip"><i style="background:${IMPACT[n.c]}"></i>${esc(lg[n.c])}</span>` : "") + FLAGS.filter(([k]) => f[k]).map(([k,l]) => `<span class="flag f-${k}">${l}</span>`).join("");
+  return (chips ? `<div class="hd">${chips}</div>` : "") + `<div class="tx"></div>` + (n.d ? `<div class="dt"></div>` : "") + `<div class="knob" title="Drag to another card to draw a line"></div>`;
+}
+function render(){
+  const ns = nodes(); const seen = new Set();
+  $("#empty").classList.toggle("on", !!fid && !live(ns).length);
+  for (const [id, n] of live(ns)){
+    seen.add(id);
+    let el = els.get(id);
+    if (!el){ el = document.createElement("div"); el.dataset.id = id; world.appendChild(el); els.set(id, el); }
+    el.className = "card " + (n.s === "them" ? "them" : n.s === "lab" ? "lab" : "us") + (sel.has(id) ? " sel" : "");
+    el.style.left = n.x + "px"; el.style.top = n.y + "px"; el.style.width = (n.w || 230) + "px";
+    el.style.borderColor = n.c >= 0 && n.s !== "lab" ? IMPACT[n.c] : "";
+    if (n.s === "lab") el.style.color = "";
+    if (editing && editing.id === id) continue;
+    const key = JSON.stringify([n.t, n.d, n.c, n.f, n.s, flow()?.legend]);
+    if (el._k !== key){ el._k = key; el.innerHTML = cardHTML(n); el.querySelector(".tx").textContent = n.t || ""; const dt = el.querySelector(".dt"); if (dt) dt.textContent = n.d; }
+  }
+  for (const [id, el] of els) if (!seen.has(id)){ el.remove(); els.delete(id); sel.delete(id); }
+  drawLinks(); renderInsp();
+}
+function box(id){ const n = nodes()[id], el = els.get(id); if (!n || !el) return null; return {x:n._dx ?? n.x, y:n._dy ?? n.y, w:el.offsetWidth, h:el.offsetHeight}; }
+function curve(a, b){
+  const fwd = b.x + b.w/2 >= a.x + a.w/2;
+  const x1 = fwd ? a.x + a.w : a.x, y1 = a.y + Math.min(a.h/2, 40), x2 = fwd ? b.x : b.x + b.w, y2 = b.y + Math.min(b.h/2, 40);
+  const dx = Math.max(40, Math.abs(x2 - x1)/2) * (fwd ? 1 : -1);
+  return `M${x1},${y1} C${x1+dx},${y1} ${x2-dx},${y2} ${x2},${y2}`;
+}
+function drawLinks(temp){
+  let out = `<defs>${Object.entries(LINKS).map(([k,[,c]]) => `<marker id="ar-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join("")}</defs>`;
+  for (const [id, l] of live(linksOf())){
+    const a = box(l.a), b = box(l.b); if (!a || !b) continue;
+    const [, c, dash] = LINKS[l.k] || LINKS.ans, d = curve(a, b), on = selLink === id;
+    out += `<path d="${d}" stroke="${on ? "var(--hl)" : c}" stroke-width="${on ? 4 : l.k === "ext" ? 3 : 2}" ${dash ? `stroke-dasharray="${dash}"` : ""} marker-end="url(#ar-${l.k || "ans"})"/><path class="hit" data-l="${esc(id)}" d="${d}"/>`;
+  }
+  if (temp) out += `<path d="${temp}" stroke="var(--hl)" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+  svg.innerHTML = out;
+}
+new ResizeObserver(() => drawLinks()).observe(world);
+const ro = new ResizeObserver(() => drawLinks()); const mo = new MutationObserver(() => { for (const el of els.values()) ro.observe(el); }); mo.observe(world, {childList:true});
+
+/* ---------- editing ---------- */
+function startEdit(id, caret){
+  if (readOnly) return;
+  stopEdit(); const el = els.get(id), n = nodes()[id]; if (!el || !n) return;
+  sel = new Set([id]); selLink = null;
+  const tx = el.querySelector(".tx"); const ta = document.createElement("textarea");
+  ta.value = n.t || ""; ta.rows = 1; tx.replaceWith(ta);
+  const size = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; drawLinks(); };
+  ta.addEventListener("input", () => { size(); patch(fid, {nodes:{[id]:{t: ta.value}}}); });
+  ta.addEventListener("keydown", onEditKey);
+  ta.addEventListener("blur", () => setTimeout(() => { if (editing && editing.ta === ta) stopEdit(); }, 0));
+  editing = {id, ta, before: n.t || ""};
+  size(); ta.focus(); if (caret === "end") ta.setSelectionRange(ta.value.length, ta.value.length); else ta.select();
+  renderInsp();
+}
+function stopEdit(){
+  if (!editing) return; const {id, ta, before} = editing; editing = null;
+  const n = nodes()[id];
+  if (n && !ta.value.trim() && n.s !== "lab" && !n.d){ removeNodes([id], true); return; }
+  if (n && ta.value !== before) undo.push({fid, nodes:{[id]:{t:before}}, links:{}});
+  const el = els.get(id); if (el) el._k = null; render();
+}
+function onEditKey(e){
+  if (e.key === "Escape"){ e.preventDefault(); const id = editing.id; stopEdit(); sel = new Set([id]); render(); }
+  else if (e.key === "Tab"){ e.preventDefault(); const id = editing.id; stopEdit(); if (nodes()[id]) respond(id); }
+  else if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); const id = editing.id; stopEdit(); if (nodes()[id]) below(id); }
+}
+function freeSpot(x, y, skip){
+  const ns = live(nodes());
+  for (let i = 0; i < 60; i++){
+    const hit = ns.find(([id, n]) => id !== skip && Math.abs(n.x - x) < 120 && y < n.y + (els.get(id)?.offsetHeight || 60) + 10 && y + 56 > n.y);
+    if (!hit) return y; y = hit[1].y + (els.get(hit[0])?.offsetHeight || 60) + 14;
+  }
+  return y;
+}
+function addNode(n, link){
+  const id = uid(); const add = {nodes:{[id]: n}};
+  const u = {fid, nodes:{[id]: null}, links:{}};
+  if (link){ const lid = uid(); add.links = {[lid]: {a: link, b: id, k: "ans"}}; u.links[lid] = null; }
+  undo.push(u); patch(fid, add, true); sel = new Set([id]); render(); startEdit(id, "end"); reveal(id);
+  return id;
+}
+function respond(id){
+  const p = nodes()[id], el = els.get(id); if (!p) return;
+  const x = p.x + (el?.offsetWidth || 230) + 70;
+  addNode({x, y: freeSpot(x, p.y), w: 230, t: "", s: p.s === "them" ? "us" : "them", c: p.c ?? -1, d: "", f: {}}, id);
+}
+function below(id){
+  const p = nodes()[id], el = els.get(id); if (!p) return;
+  const y = p.y + (el?.offsetHeight || 60) + 14;
+  addNode({x: p.x, y: freeSpot(p.x, y, id), w: p.s === "lab" ? 230 : (p.w || 230), t: "", s: p.s === "lab" ? "us" : p.s, c: p.s === "lab" ? -1 : (p.c ?? -1), d: "", f: {}});
+}
+function reveal(id){
+  const b = box(id), r = sheet.getBoundingClientRect(); if (!b) return;
+  const sx = b.x*cam.z + cam.x, sy = b.y*cam.z + cam.y, w = (b.w||230)*cam.z, h = 90*cam.z, rw = r.width - (innerWidth > 700 ? 0 : 0), rh = r.height - (innerWidth <= 700 ? 60 : 0);
+  if (sx < 20) cam.x += 20 - sx; else if (sx + w > rw - 20) cam.x -= sx + w - rw + 20;
+  if (sy < 20) cam.y += 20 - sy; else if (sy + h > rh - 20) cam.y -= sy + h - rh + 20;
+  applyCam();
+}
+function removeNodes(ids, quiet){
+  const ns = nodes(), u = {fid, nodes:{}, links:{}}, p = {nodes:{}, links:{}};
+  for (const id of ids){ if (!ns[id]) continue; u.nodes[id] = clone(ns[id]); p.nodes[id] = null; }
+  for (const [lid, l] of live(linksOf())) if (ids.includes(l.a) || ids.includes(l.b)){ u.links[lid] = clone(l); p.links[lid] = null; }
+  undo.push(u); ids.forEach(id => sel.delete(id)); patch(fid, p, true);
+  if (!quiet) toast(ids.length > 1 ? `${ids.length} cards deleted · Ctrl+Z brings them back` : "Card deleted · Ctrl+Z brings it back");
+}
+function doUndo(){
+  stopEdit();
+  while (undo.length){ const u = undo.pop(); if (u.fid !== fid || !docs[fid]) continue; patch(fid, {nodes:u.nodes, links:u.links}, true); toast("Undone"); return; }
+  toast("Nothing to undo");
+}
+$("#bundo").onclick = doUndo;
+
+/* ---------- pointer: pan, drag, link ---------- */
+const ptrs = new Map(); let act = null;
+sheet.addEventListener("pointerdown", (e) => {
+  if (e.target.closest("textarea") || e.target.closest(".empty div")) return;
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ptrs.size === 2){ const [a,b] = [...ptrs.values()]; act = {type:"pinch", d:Math.hypot(a.x-b.x,a.y-b.y), z:cam.z}; return; }
+  const hitL = e.target.closest("path.hit"), card = e.target.closest(".card"), knob = e.target.closest(".knob");
+  if (hitL){ stopEdit(); selLink = hitL.dataset.l; sel.clear(); render(); insp.classList.add("open"); return; }
+  if (knob && card){ e.preventDefault(); stopEdit(); act = {type:"link", from: card.dataset.id}; sheet.setPointerCapture(e.pointerId); return; }
+  if (card){
+    const id = card.dataset.id;
+    if (editing && editing.id === id) return;
+    stopEdit();
+    if (e.shiftKey){ sel.has(id) ? sel.delete(id) : sel.add(id); } else if (!sel.has(id)) sel = new Set([id]);
+    selLink = null; render();
+    act = {type:"drag", sx:e.clientX, sy:e.clientY, moved:false, ids:[...sel], start: Object.fromEntries([...sel].map(i => [i, {x:nodes()[i].x, y:nodes()[i].y}]))};
+    sheet.setPointerCapture(e.pointerId); return;
+  }
+  stopEdit(); act = {type:"pan", sx:e.clientX, sy:e.clientY, cx:cam.x, cy:cam.y, moved:false}; sheet.setPointerCapture(e.pointerId);
+});
+sheet.addEventListener("pointermove", (e) => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (!act) return;
+  if (act.type === "pinch" && ptrs.size === 2){ const [a,b] = [...ptrs.values()]; zoomAt(act.z * Math.hypot(a.x-b.x,a.y-b.y)/act.d, (a.x+b.x)/2, (a.y+b.y)/2); return; }
+  if (act.type === "pan"){ const dx = e.clientX-act.sx, dy = e.clientY-act.sy; if (Math.abs(dx)+Math.abs(dy) > 3){ act.moved = true; sheet.classList.add("pan"); } cam.x = act.cx + dx; cam.y = act.cy + dy; applyCam(); }
+  if (act.type === "drag"){
+    const dx = (e.clientX-act.sx)/cam.z, dy = (e.clientY-act.sy)/cam.z;
+    if (!act.moved && Math.abs(dx)+Math.abs(dy) < 3/cam.z) return; act.moved = true; act.dx = dx; act.dy = dy;
+    for (const id of act.ids){ const n = nodes()[id], el = els.get(id); if (!n || !el) continue; n._dx = act.start[id].x + dx; n._dy = act.start[id].y + dy; el.style.left = n._dx + "px"; el.style.top = n._dy + "px"; }
+    drawLinks();
+  }
+  if (act.type === "link"){ const a = box(act.from), w = toWorld(e.clientX, e.clientY); if (a) drawLinks(curve(a, {x:w.x, y:w.y, w:0, h:0})); }
+});
+function endPtr(e){
+  ptrs.delete(e.pointerId); sheet.classList.remove("pan");
+  if (!act) return; const a = act; act = null;
+  if (a.type === "pan" && !a.moved){ sel.clear(); selLink = null; render(); }
+  if (a.type === "drag"){
+    if (a.moved){
+      const u = {fid, nodes:{}, links:{}}, p = {nodes:{}};
+      for (const id of a.ids){ const n = nodes()[id]; if (!n) continue; u.nodes[id] = {x:a.start[id].x, y:a.start[id].y}; p.nodes[id] = {x:Math.round(a.start[id].x + a.dx), y:Math.round(a.start[id].y + a.dy)}; delete n._dx; delete n._dy; }
+      undo.push(u); patch(fid, p, true);
+    } else if (innerWidth <= 700) insp.classList.add("open");
+  }
+  if (a.type === "link"){
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card");
+    const b = t?.dataset.id;
+    if (b && b !== a.from){ const lid = uid(); undo.push({fid, nodes:{}, links:{[lid]: null}}); patch(fid, {links:{[lid]: {a:a.from, b, k:"ans"}}}, true); selLink = lid; sel.clear(); render(); toast("Line drawn · pick its type on the right"); }
+    else drawLinks();
+  }
+}
+sheet.addEventListener("pointerup", endPtr); sheet.addEventListener("pointercancel", endPtr);
+sheet.addEventListener("dblclick", (e) => {
+  const card = e.target.closest(".card");
+  if (card){ startEdit(card.dataset.id, "end"); return; }
+  if (e.target.closest(".empty div,path.hit")) return;
+  const w = toWorld(e.clientX, e.clientY);
+  const near = live(nodes()).filter(([,n]) => n.s !== "lab" && Math.abs(n.x - w.x) < 140).sort((p,q) => Math.abs(p[1].y-w.y) - Math.abs(q[1].y-w.y))[0];
+  addNode({x: Math.round(w.x - 20), y: Math.round(w.y - 16), w: 230, t: "", s: near ? near[1].s : "us", c: near ? (near[1].c ?? -1) : -1, d: "", f: {}});
+});
+document.querySelectorAll("[data-tpl]").forEach(b => b.addEventListener("click", () => { placeTemplate(b.dataset.tpl); if (!flow().name || /^Round 1$/.test(flow().name)) patch(fid, {name: "Round · " + b.dataset.tpl}); renderFlowList(); setTimeout(fit, 30); }));
+
+/* ---------- keyboard ---------- */
+document.addEventListener("keydown", (e) => {
+  const typing = e.target.closest("input,textarea,select");
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing){ e.preventDefault(); doUndo(); return; }
+  if (typing) return;
+  const one = sel.size === 1 ? [...sel][0] : null;
+  if ((e.key === "Delete" || e.key === "Backspace") && (sel.size || selLink)){ e.preventDefault(); if (selLink){ delLink(selLink); } else removeNodes([...sel]); return; }
+  if (!one) return;
+  if (e.key === "Enter"){ e.preventDefault(); startEdit(one, "end"); }
+  else if (e.key === "Tab"){ e.preventDefault(); respond(one); }
+  else if (e.key === "Escape"){ sel.clear(); render(); }
+  else if (/^[1-8]$/.test(e.key)){ setNode(one, {c: nodes()[one].c === +e.key-1 ? -1 : +e.key-1}); }
+  else if (e.key === "0"){ setNode(one, {c:-1}); }
+  else if (e.key.startsWith("Arrow")){ e.preventDefault(); hop(one, e.key); }
+});
+function hop(id, k){
+  const p = nodes()[id]; let best = null, bd = 1e9;
+  for (const [j, n] of live(nodes())){ if (j === id) continue; const dx = n.x - p.x, dy = n.y - p.y;
+    const ok = k === "ArrowRight" ? dx > 40 : k === "ArrowLeft" ? dx < -40 : k === "ArrowDown" ? dy > 10 && Math.abs(dx) < 120 : dy < -10 && Math.abs(dx) < 120;
+    if (!ok) continue; const d = Math.abs(dx) + Math.abs(dy)*1.5; if (d < bd){ bd = d; best = j; } }
+  if (best){ sel = new Set([best]); render(); reveal(best); }
+}
+function setNode(id, p){ const n = nodes()[id]; if (!n) return; const before = {}; for (const k in p) before[k] = clone(n[k] ?? (k === "f" ? {} : k === "d" ? "" : null)); undo.push({fid, nodes:{[id]: before}, links:{}}); patch(fid, {nodes:{[id]: p}}); }
+function delLink(lid){ const l = linksOf()[lid]; if (!l) return; undo.push({fid, nodes:{}, links:{[lid]: clone(l)}}); selLink = null; patch(fid, {links:{[lid]: null}}, true); }
+
+/* ---------- inspector ---------- */
+function columnOf(id){
+  const p = nodes()[id];
+  return live(nodes()).filter(([,n]) => n.s !== "lab" && Math.abs(n.x - p.x) < 60).sort((a,b) => a[1].y - b[1].y);
+}
+function renderInsp(){
+  if (insp.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName)) return;
+  const lg = flow()?.legend || LEGEND0;
+  const grab = `<div class="grab"></div>`;
+  if (selLink && linksOf()[selLink]){
+    const l = linksOf()[selLink];
+    insp.innerHTML = grab + `<div><h3>Line</h3><div class="sub">From “${esc((nodes()[l.a]?.t || "").slice(0,40))}” to “${esc((nodes()[l.b]?.t || "").slice(0,40))}”</div></div>
+      <div><div class="lbl">What this line means</div><div class="flags">${Object.entries(LINKS).map(([k,[name,c]]) => `<button type="button" data-lk="${k}" class="${(l.k||"ans")===k?"on":""}" style="${(l.k||"ans")===k?`background:${c === "var(--mute)" ? "#646b77" : c}`:""}">${name}</button>`).join("")}</div></div>
+      <div class="acts"><button class="btn" id="ldel" type="button">Delete line</button></div>`;
+    insp.querySelectorAll("[data-lk]").forEach(b => b.onclick = () => { undo.push({fid, nodes:{}, links:{[selLink]: {k: l.k || "ans"}}}); patch(fid, {links:{[selLink]: {k: b.dataset.lk}}}); });
+    $("#ldel").onclick = () => delLink(selLink);
+    return;
+  }
+  const one = sel.size === 1 ? [...sel][0] : null, n = one && nodes()[one];
+  if (n){
+    const f = n.f || {}, col = columnOf(one), txt = col.map(([,c]) => (c.t||"").trim()).filter(Boolean), w = txt.join(" ").split(/\s+/).filter(Boolean).length;
+    const tm = (wpm) => { const s = Math.round(w/wpm*60); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; };
+    insp.innerHTML = grab + `<div><h3>${n.s === "lab" ? "Section label" : n.s === "them" ? "Their argument" : "Our argument"}</h3><div class="sub">${esc((n.t||"Empty card").slice(0,70))}</div></div>
+      <div><div class="lbl">Whose is it</div><div class="seg" id="side"><button type="button" data-s="us" class="${n.s==="us"?"on":""}">Ours</button><button type="button" data-s="them" class="${n.s==="them"?"on":""}">Theirs</button><button type="button" data-s="lab" class="${n.s==="lab"?"on":""}">Label</button></div></div>
+      ${n.s === "lab" ? "" : `<div><div class="lbl">Impact pen (keys 1 to 8)</div><div class="sw" id="sw">${lg.map((name,i) => `<button type="button" data-c="${i}" class="${n.c===i?"on":""}"><i style="background:${IMPACT[i]}"></i><span>${esc(name)}</span></button>`).join("")}<button type="button" data-c="-1" class="${!(n.c>=0)?"on":""}"><i style="border:1.5px solid var(--mute)"></i><span>None</span></button></div></div>
+      <div><div class="lbl">Mark it</div><div class="flags" id="fl">${FLAGS.map(([k,l]) => `<button type="button" data-f="${k}" class="${f[k]?"on f-"+k:""}">${l}</button>`).join("")}</div></div>
+      <div><div class="lbl"><label for="dt">Details: what they said, their cards, our cards</label></div><textarea id="dt" placeholder="e.g. They read Davis 22: umbrella stays 10 years. Our answer: their card says hosts get 90 days.">${esc(n.d || "")}</textarea></div>`}
+      <div class="acts"><button class="btn pri" id="aresp" type="button">Answer it →</button><button class="btn" id="abelow" type="button">Add below ↓</button><button class="btn" id="acopy" type="button">Copy column</button><button class="btn" id="adel" type="button">Delete card</button></div>
+      ${n.s === "lab" ? "" : `<div class="speech">This column: ${col.length} card${col.length===1?"":"s"}, ${w} words. If you read it straight, about ${tm(RATE)} at your pace, ${tm(190)} at 190. “Copy column” puts it on your clipboard as a speech outline.</div>`}`;
+    insp.querySelectorAll("#side button").forEach(b => b.onclick = () => setNode(one, {s: b.dataset.s}));
+    insp.querySelectorAll("#sw button").forEach(b => b.onclick = () => setNode(one, {c: +b.dataset.c}));
+    insp.querySelectorAll("#fl button").forEach(b => b.onclick = () => { const nf = Object.assign({}, n.f || {}); nf[b.dataset.f] = !nf[b.dataset.f]; setNode(one, {f: nf}); });
+    const dt = $("#dt"); if (dt){ const before = n.d || ""; dt.oninput = () => patch(fid, {nodes:{[one]:{d: dt.value}}}); dt.onblur = () => { if (dt.value !== before) undo.push({fid, nodes:{[one]:{d: before}}, links:{}}); render(); }; }
+    $("#aresp").onclick = () => respond(one); $("#abelow").onclick = () => below(one); $("#adel").onclick = () => removeNodes([one]);
+    $("#acopy").onclick = async () => { const out = txt.map(t => "• " + t.replace(/\n/g, " ")).join("\n"); try { await navigator.clipboard.writeText(out); toast(`Copied ${txt.length} cards, ${w} words`); } catch(e){ toast("Couldn't copy here. Select the cards' text by hand."); } };
+    return;
+  }
+  if (sel.size > 1){
+    insp.innerHTML = grab + `<div><h3>${sel.size} cards selected</h3><div class="sub">Drag any of them to move them together.</div></div><div class="acts"><button class="btn" id="mdel" type="button">Delete ${sel.size} cards</button></div>`;
+    $("#mdel").onclick = () => removeNodes([...sel]); return;
+  }
+  insp.innerHTML = grab + `<div><h3>${esc(flow()?.name || "Flow")}</h3><div class="sub">Changes save as you type and show up live for your partner.</div></div>
+    <div><div class="lbl">Impact pens for this flow (rename them)</div><div class="legend">${lg.map((name,i) => `<label><i style="background:${IMPACT[i]}"></i><input data-li="${i}" value="${esc(name)}" aria-label="Pen ${i+1} name"></label>`).join("")}</div></div>
+    <div><div class="lbl">How to flow fast</div><ul class="help">
+      <li><b>Double-click</b> the sheet to add a card where you clicked.</li>
+      <li>While typing: <b>Enter</b> starts the next card below, <b>Tab</b> answers it in the next column over, <b>Shift+Enter</b> is a new line, <b>Esc</b> stops.</li>
+      <li>With a card selected: <b>1–8</b> picks its pen, <b>arrows</b> hop between cards, <b>Delete</b> removes it, <b>Ctrl+Z</b> undoes.</li>
+      <li>Drag the <b>cyan dot</b> on a card's edge onto another card to draw a line, then click the line to call it an answer, a turn, an extension or weighing.</li>
+      <li><b>Shift-click</b> several cards to move them as a group. Drag the empty sheet to pan; Ctrl+scroll or pinch to zoom.</li></ul></div>
+    <div class="sub">To flow together, share this page with your partner as a Contributor from the Share menu.</div>`;
+  insp.querySelectorAll("[data-li]").forEach(inp => inp.oninput = () => { const l = (flow().legend || LEGEND0).slice(); l[+inp.dataset.li] = inp.value; patch(fid, {legend: l}); });
+}
+insp.addEventListener("click", (e) => { if (e.target.closest(".grab") || (innerWidth <= 700 && !insp.classList.contains("open"))) insp.classList.toggle("open"); });
+applyCam(); renderInsp();
+}
+</script>
+</body>
+</html>
